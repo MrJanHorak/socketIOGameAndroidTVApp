@@ -110,13 +110,15 @@ class MainActivity : Activity() {
     }
 
     private fun connect(rawAddress: String) {
-        val server = normalizeAddress(rawAddress)
+        val server = ServerAddress.normalize(rawAddress)
+        // Hosted servers may need a while to wake up; a computer at home answers at once.
+        val timeoutMs = if (ServerAddress.isHosted(server)) 20_000 else 4_000
         showStatus("Connecting to $server …")
         thread {
             val ok = try {
                 (URL("$server/health").openConnection() as HttpURLConnection).run {
-                    connectTimeout = 4000
-                    readTimeout = 4000
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
                     val code = responseCode
                     disconnect()
                     code == 200
@@ -133,19 +135,16 @@ class MainActivity : Activity() {
                     webView.visibility = View.VISIBLE
                     webView.requestFocus()
                 } else {
-                    showSetup("No game server answered at $server.\nOn your computer, run  npm run play  in the frontend folder and use the \"On your network\" address it prints.")
+                    showSetup(
+                        if (ServerAddress.isHosted(server)) {
+                            "No game server answered at $server.\nCheck the address and the TV's internet connection, then try again."
+                        } else {
+                            "No game server answered at $server.\nOn your computer, run  npm run play  in the frontend folder and use the \"On your network\" address it prints."
+                        }
+                    )
                 }
             }
         }
-    }
-
-    private fun normalizeAddress(raw: String): String {
-        var address = raw.trim().trimEnd('/')
-        if (!address.startsWith("http://") && !address.startsWith("https://")) address = "http://$address"
-        // Default to the game server port when only an IP or host name was typed.
-        val hostPart = address.substringAfter("://")
-        if (!hostPart.contains(':')) address = "$address:3000"
-        return address
     }
 
     // ------------------------------------------------------------ Setup screen
@@ -157,7 +156,7 @@ class MainActivity : Activity() {
         setBackgroundColor(Color.parseColor("#183f38"))
 
         addView(text("🧪 Science Fair Showdown", 34f, bold = true))
-        addView(text("Enter the game server address shown on your computer, e.g. 192.168.1.20:3000", 18f).apply {
+        addView(text("Enter the game server address, e.g. 192.168.1.20 or play.example.com", 18f).apply {
             setPadding(0, dp(12), 0, dp(20))
         })
 
