@@ -60,7 +60,7 @@ Manual alternative: `adb connect <tv-ip>:5555` then `adb install -r app/build/ou
 
 ## 4. Play
 
-Open **Science Fair Showdown** from the TV's apps row, type the address from
+Open **JestChest** from the TV's apps row, type the address from
 step 1 (just `192.168.1.20` works — port 3000 is assumed) and press Connect.
 
 For a game server hosted online, type its name, like `play.example.com`. The app uses
@@ -68,6 +68,7 @@ https and the normal port for web names, and waits up to 20 seconds for the serv
 
 ## Notes
 
+- Versions before 1.2 used another app ID, so 1.2 installs as a separate app. Uninstall the old Science Fair Showdown app and type the server address once more.
 - The app only talks to the address you type. With a server at home, everything stays on your home network.
 - If the TV runs out of memory and the game page crashes, the app reopens the same room by itself (Android 8 and newer). After four crashes in five minutes it stops and shows the setup screen.
 - No libraries are used (plain Activity + WebView), so the APK is tiny and builds offline after the first sync.

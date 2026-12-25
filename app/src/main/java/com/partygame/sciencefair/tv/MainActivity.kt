@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         setPadding(dp(64), dp(32), dp(64), dp(32))
         setBackgroundColor(Color.parseColor("#183f38"))
 
-        addView(text("🧪 Science Fair Showdown", 34f, bold = true))
+        addView(text("🧪 JestChest", 34f, bold = true))
         addView(text("Enter the game server address, e.g. 192.168.1.20 or play.example.com", 18f).apply {
             setPadding(0, dp(12), 0, dp(20))
         })
