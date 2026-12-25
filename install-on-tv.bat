@@ -49,7 +49,7 @@ if errorlevel 1 (
   echo Install failed.
   exit /b 1
 )
-echo Starting Science Fair Showdown on the TV ...
-"%ADB%" -s %TV%:5555 shell monkey -p com.partygame.sciencefair.tv -c android.intent.category.LEANBACK_LAUNCHER 1
+echo Starting JestChest on the TV ...
+"%ADB%" -s %TV%:5555 shell monkey -p com.jestchest.tv -c android.intent.category.LEANBACK_LAUNCHER 1
 echo Done.
 exit /b 0
