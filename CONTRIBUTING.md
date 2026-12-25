@@ -1,4 +1,4 @@
-# Contributing to JestBox Android TV App
+# Contributing to the JestChest Android TV app
 
 Small fixes, documentation improvements, and reproducible bug reports are welcome. For a new feature or behavior change, open an issue before writing the patch so we can agree on scope.
 

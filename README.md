@@ -63,9 +63,13 @@ Manual alternative: `adb connect <tv-ip>:5555` then `adb install -r app/build/ou
 Open **Science Fair Showdown** from the TV's apps row, type the address from
 step 1 (just `192.168.1.20` works — port 3000 is assumed) and press Connect.
 
+For a game server hosted online, type its name, like `play.example.com`. The app uses
+https and the normal port for web names, and waits up to 20 seconds for the server to wake up.
+
 ## Notes
 
-- Everything stays on your home network; the app only talks to the address you type.
+- The app only talks to the address you type. With a server at home, everything stays on your home network.
+- If the TV runs out of memory and the game page crashes, the app reopens the same room by itself (Android 8 and newer). After four crashes in five minutes it stops and shows the setup screen.
 - No libraries are used (plain Activity + WebView), so the APK is tiny and builds offline after the first sync.
 - If the TV voice sounds wrong, change the TV's text-to-speech engine/voice in Android settings, or turn Narration off in Host Settings.
 - The optional local VoxCPM voice still works: it runs on the computer, and the TV just plays the audio it sends.

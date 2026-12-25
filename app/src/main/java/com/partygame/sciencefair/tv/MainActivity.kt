@@ -1,12 +1,14 @@
 package com.partygame.sciencefair.tv
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.text.InputType
@@ -17,6 +19,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -52,6 +55,9 @@ class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var gameLoaded = false
+    /** The page on screen, so a crashed page can come back to the same room. */
+    private var currentPage: String? = null
+    private val recentCrashes = ArrayDeque<Long>()
 
     private val prefs by lazy { getSharedPreferences("science_fair_tv", Context.MODE_PRIVATE) }
 
@@ -106,17 +112,55 @@ class MainActivity : Activity() {
                     showSetup("Couldn't reach the game server ($description). Is it running on your computer?")
                 }
             }
+
+            // Also called when the game moves from /tv to its room without a page load.
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                currentPage = url
+            }
+
+            // Android 8+: the page ran out of memory or crashed. Returning true
+            // keeps the app open; otherwise Android closes it along with the page.
+            @TargetApi(Build.VERSION_CODES.O)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === webView) recoverFromCrash() else view.destroy()
+                return true
+            }
         }
     }
 
+    /** A crashed WebView can't be used again, so swap in a new one and return to the room. */
+    private fun recoverFromCrash() {
+        tts?.stop()
+        root.removeView(webView)
+        webView.destroy()
+        webView = createWebView()
+        root.addView(webView, 0, FrameLayout.LayoutParams(MATCH, MATCH)) // below the setup screen
+
+        // Stop retrying when the page keeps crashing, and let someone choose.
+        val now = SystemClock.elapsedRealtime()
+        recentCrashes.addLast(now)
+        while (now - recentCrashes.first() > CRASH_WINDOW_MS) recentCrashes.removeFirst()
+        val server = prefs.getString(KEY_SERVER, null)
+        if (server == null || recentCrashes.size > MAX_CRASHES) {
+            recentCrashes.clear()
+            gameLoaded = false
+            showSetup("The game keeps stopping on this TV. Close other apps or restart the TV, then press Connect.")
+            return
+        }
+        webView.loadUrl(currentPage?.takeIf { it.startsWith("$server/host/") } ?: "$server/tv")
+        if (setupView.visibility != View.VISIBLE) webView.requestFocus()
+    }
+
     private fun connect(rawAddress: String) {
-        val server = normalizeAddress(rawAddress)
+        val server = ServerAddress.normalize(rawAddress)
+        // Hosted servers may need a while to wake up; a computer at home answers at once.
+        val timeoutMs = if (ServerAddress.isHosted(server)) 20_000 else 4_000
         showStatus("Connecting to $server …")
         thread {
             val ok = try {
                 (URL("$server/health").openConnection() as HttpURLConnection).run {
-                    connectTimeout = 4000
-                    readTimeout = 4000
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
                     val code = responseCode
                     disconnect()
                     code == 200
@@ -133,19 +177,16 @@ class MainActivity : Activity() {
                     webView.visibility = View.VISIBLE
                     webView.requestFocus()
                 } else {
-                    showSetup("No game server answered at $server.\nOn your computer, run  npm run play  in the frontend folder and use the \"On your network\" address it prints.")
+                    showSetup(
+                        if (ServerAddress.isHosted(server)) {
+                            "No game server answered at $server.\nCheck the address and the TV's internet connection, then try again."
+                        } else {
+                            "No game server answered at $server.\nOn your computer, run  npm run play  in the frontend folder and use the \"On your network\" address it prints."
+                        }
+                    )
                 }
             }
         }
-    }
-
-    private fun normalizeAddress(raw: String): String {
-        var address = raw.trim().trimEnd('/')
-        if (!address.startsWith("http://") && !address.startsWith("https://")) address = "http://$address"
-        // Default to the game server port when only an IP or host name was typed.
-        val hostPart = address.substringAfter("://")
-        if (!hostPart.contains(':')) address = "$address:3000"
-        return address
     }
 
     // ------------------------------------------------------------ Setup screen
@@ -157,7 +198,7 @@ class MainActivity : Activity() {
         setBackgroundColor(Color.parseColor("#183f38"))
 
         addView(text("🧪 Science Fair Showdown", 34f, bold = true))
-        addView(text("Enter the game server address shown on your computer, e.g. 192.168.1.20:3000", 18f).apply {
+        addView(text("Enter the game server address, e.g. 192.168.1.20 or play.example.com", 18f).apply {
             setPadding(0, dp(12), 0, dp(20))
         })
 
@@ -354,6 +395,8 @@ class MainActivity : Activity() {
         private const val KEY_SERVER = "server_url"
         private const val CLOSE_DIALOG_JS =
             "(function(){var d=document.querySelector('dialog[open]');if(d){d.close();return true;}return false;})()"
+        private const val MAX_CRASHES = 3
+        private const val CRASH_WINDOW_MS = 5 * 60_000L
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     }
 }
