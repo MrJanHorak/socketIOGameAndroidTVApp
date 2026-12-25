@@ -1,12 +1,14 @@
 package com.partygame.sciencefair.tv
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.text.InputType
@@ -17,6 +19,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -52,6 +55,9 @@ class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var gameLoaded = false
+    /** The page on screen, so a crashed page can come back to the same room. */
+    private var currentPage: String? = null
+    private val recentCrashes = ArrayDeque<Long>()
 
     private val prefs by lazy { getSharedPreferences("science_fair_tv", Context.MODE_PRIVATE) }
 
@@ -106,7 +112,43 @@ class MainActivity : Activity() {
                     showSetup("Couldn't reach the game server ($description). Is it running on your computer?")
                 }
             }
+
+            // Also called when the game moves from /tv to its room without a page load.
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                currentPage = url
+            }
+
+            // Android 8+: the page ran out of memory or crashed. Returning true
+            // keeps the app open; otherwise Android closes it along with the page.
+            @TargetApi(Build.VERSION_CODES.O)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === webView) recoverFromCrash() else view.destroy()
+                return true
+            }
         }
+    }
+
+    /** A crashed WebView can't be used again, so swap in a new one and return to the room. */
+    private fun recoverFromCrash() {
+        tts?.stop()
+        root.removeView(webView)
+        webView.destroy()
+        webView = createWebView()
+        root.addView(webView, 0, FrameLayout.LayoutParams(MATCH, MATCH)) // below the setup screen
+
+        // Stop retrying when the page keeps crashing, and let someone choose.
+        val now = SystemClock.elapsedRealtime()
+        recentCrashes.addLast(now)
+        while (now - recentCrashes.first() > CRASH_WINDOW_MS) recentCrashes.removeFirst()
+        val server = prefs.getString(KEY_SERVER, null)
+        if (server == null || recentCrashes.size > MAX_CRASHES) {
+            recentCrashes.clear()
+            gameLoaded = false
+            showSetup("The game keeps stopping on this TV. Close other apps or restart the TV, then press Connect.")
+            return
+        }
+        webView.loadUrl(currentPage?.takeIf { it.startsWith("$server/host/") } ?: "$server/tv")
+        if (setupView.visibility != View.VISIBLE) webView.requestFocus()
     }
 
     private fun connect(rawAddress: String) {
@@ -353,6 +395,8 @@ class MainActivity : Activity() {
         private const val KEY_SERVER = "server_url"
         private const val CLOSE_DIALOG_JS =
             "(function(){var d=document.querySelector('dialog[open]');if(d){d.close();return true;}return false;})()"
+        private const val MAX_CRASHES = 3
+        private const val CRASH_WINDOW_MS = 5 * 60_000L
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     }
 }

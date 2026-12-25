@@ -69,6 +69,7 @@ https and the normal port for web names, and waits up to 20 seconds for the serv
 ## Notes
 
 - The app only talks to the address you type. With a server at home, everything stays on your home network.
+- If the TV runs out of memory and the game page crashes, the app reopens the same room by itself (Android 8 and newer). After four crashes in five minutes it stops and shows the setup screen.
 - No libraries are used (plain Activity + WebView), so the APK is tiny and builds offline after the first sync.
 - If the TV voice sounds wrong, change the TV's text-to-speech engine/voice in Android settings, or turn Narration off in Host Settings.
 - The optional local VoxCPM voice still works: it runs on the computer, and the TV just plays the audio it sends.
